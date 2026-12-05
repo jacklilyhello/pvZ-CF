@@ -20,6 +20,7 @@
  */
 
 #include "Board.h"
+#include "GreenhouseTrial.h"
 #include "Plant.h"
 #include "Zombie.h"
 #include "Cutscene.h"
@@ -822,6 +823,7 @@ void Projectile::PlayImpactSound(Zombie* theZombie)
 
 void Projectile::DoImpact(Zombie* theZombie)
 {
+	const int healthBefore = theZombie ? theZombie->mBodyHealth : 0;
 	PlayImpactSound(theZombie);
 
 	if (IsSplashDamage(theZombie))
@@ -837,6 +839,15 @@ void Projectile::DoImpact(Zombie* theZombie)
 	{
 		unsigned int aDamageFlags = GetDamageFlags(theZombie);
 		theZombie->TakeDamage(GetProjectileDef().mDamage, aDamageFlags);
+	}
+
+	if (mBoard->mGreenhouseTrial)
+	{
+		if (theZombie)
+			mBoard->mGreenhouseTrial->Impact(*mBoard, mX + 20, mY + 18, mRow,
+				healthBefore - theZombie->mBodyHealth);
+		Die();
+		return;
 	}
 
 	float aLastPosX = mPosX - mVelX;

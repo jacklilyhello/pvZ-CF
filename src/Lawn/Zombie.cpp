@@ -237,6 +237,22 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
 	PickRandomSpeed();
 	mBodyHealth = 270;
 
+	if (mBoard && mBoard->mGreenhouseTrial)
+	{
+		mPosX = 688.0f;
+		mPosY = mBoard->GetPosYBasedOnRow(mPosX, mRow) - 30.0f;
+		mVelX = 0.72f;
+		mAnimFrames = 4;
+		mBodyHealth = 80 + 20 * theFromWave;
+		mBodyMaxHealth = mBodyHealth;
+		mHelmMaxHealth = mShieldMaxHealth = mFlyingMaxHealth = 0;
+		mDead = false;
+		mX = static_cast<int>(mPosX);
+		mY = static_cast<int>(mPosY);
+		mRenderOrder = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_ZOMBIE, mRow, 4);
+		return;
+	}
+
 	const ZombieDefinition& aZombieDef = GetZombieDefinition(mZombieType);
 	RenderLayer aRenderLayer = RenderLayer::RENDER_LAYER_ZOMBIE;
 	int aRenderOffset = 4;
@@ -4176,7 +4192,8 @@ void Zombie::UpdateZombieWalking()
 	else
 	{
 		bool doWalk = false;
-		if (mZombiePhase == ZombiePhase::PHASE_POLEVAULTER_IN_VAULT ||
+		if ((mBoard && mBoard->mGreenhouseTrial) ||
+			mZombiePhase == ZombiePhase::PHASE_POLEVAULTER_IN_VAULT ||
 			mZombiePhase == ZombiePhase::PHASE_DIGGER_TUNNELING ||
 			mZombieType == ZombieType::ZOMBIE_DANCER ||
 			mZombieType == ZombieType::ZOMBIE_BACKUP_DANCER ||
@@ -4882,7 +4899,7 @@ void Zombie::AnimateChewSound()
 
 void Zombie::AnimateChewEffect()
 {
-	if (mZombiePhase == ZombiePhase::PHASE_SNORKEL_UP_TO_EAT)
+	if ((mBoard && mBoard->mGreenhouseTrial) || mZombiePhase == ZombiePhase::PHASE_SNORKEL_UP_TO_EAT)
 		return;
 
 	if (mApp->IsIZombieLevel())
@@ -4963,7 +4980,7 @@ void Zombie::Animate()
 		}
 		mFrame = mAnimCounter / aFrameLength;
 
-		Reanimation* aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
+		Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
 		if (aBodyReanim)
 		{
 			float aLeftHandTime = 0.14f;
@@ -7140,7 +7157,7 @@ void Zombie::EatZombie(Zombie* theZombie)
 
 bool Zombie::TrySpawnLevelAward()
 {
-	if (!IsOnBoard() || mBoard->HasLevelAwardDropped() || mBoard->mLevelComplete || mDroppedLoot)
+	if (!IsOnBoard() || mBoard->mGreenhouseTrial || mBoard->HasLevelAwardDropped() || mBoard->mLevelComplete || mDroppedLoot)
 	{
 		return false;
 	}
@@ -7837,6 +7854,15 @@ void Zombie::TakeBodyDamage(int theDamage, unsigned int theDamageFlags)
 	int aBodyHealthOrigin = mBodyHealth;
 	int aDamageIndexBeforeDamage = GetBodyDamageIndex();
 	mBodyHealth -= theDamage;
+	if (mBoard && mBoard->mGreenhouseTrial)
+	{
+		if (mBodyHealth <= 0)
+		{
+			mBodyHealth = 0;
+			DieNoLoot();
+		}
+		return;
+	}
 	int aDamageIndexAfterDamage = GetBodyDamageIndex();
 	if (mZombieType == ZombieType::ZOMBIE_ZAMBONI)
 	{

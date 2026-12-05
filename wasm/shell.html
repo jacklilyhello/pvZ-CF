@@ -315,6 +315,11 @@ let runtimeReloadScheduled = false;
 
 startDemoBtn.addEventListener('click', startDemo);
 document.getElementById('trial-home-btn').addEventListener('click', () => window.location.reload());
+window.addEventListener('pvz-trial', ({ detail }) => {
+    if (detail?.event === 'error' && document.body.classList.contains('demo-mode')) {
+        reportDemoError(detail.message || '引擎无法读取试玩资源');
+    }
+});
 
 dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('dragover'); });
 dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
@@ -602,6 +607,12 @@ async function fetchDemoFile(url) {
     return response;
 }
 
+function reportDemoError(message) {
+    restoreLanding();
+    demoStatus.textContent = '无法启动试玩。' + message;
+    demoStatus.classList.add('has-error');
+}
+
 async function startDemo() {
     if (launchingGame) return;
     launchingGame = true;
@@ -635,9 +646,7 @@ async function startDemo() {
         Module.callMain(['--trial']);
     } catch (error) {
         console.error('Failed to start trial:', error);
-        restoreLanding();
-        demoStatus.textContent = '无法启动试玩。' + error.message;
-        demoStatus.classList.add('has-error');
+        reportDemoError(error.message);
     }
 }
 
