@@ -1,10 +1,10 @@
-name: Original demo
+name: GOTY web
 
 on:
   pull_request:
     branches: [main]
     paths:
-      - '.github/workflows/original-demo.yml'
+      - '.github/workflows/goty-web.yml'
       - 'CMake/**'
       - 'CMakeLists.txt'
       - 'src/**'
@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       source_commit:
-        description: Source commit of the tested preview artifact now published on Pages
+        description: Source commit of the tested GOTY web artifact now published on Pages
         required: true
         type: string
 
@@ -38,7 +38,14 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify the restored engine against the original baseline
+        shell: bash
+        run: |
+          git diff --exit-code 39a751ff00fcaea857b30f0e126a8c3d3c9071b0 HEAD -- src CMake CMakeLists.txt
+          printf 'Engine source tree: %s\n' "$(git rev-parse HEAD:src)"
 
       - name: Set up Emscripten
         uses: emscripten-core/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
@@ -91,21 +98,19 @@ jobs:
           test "$built_mixer" = "$SDL_MIXER_COMMIT"
           test "$built_sdl3" = "$SDL3_VERSION"
 
-      - name: Stage the site and generate original demo assets
+      - name: Stage the site without game assets
         shell: bash
         run: |
           mkdir -p dist
           cp build-wasm/pvz-portable.html dist/index.html
-          cp build-wasm/pvz-portable.js build-wasm/pvz-portable.wasm dist/
-          python3 wasm/demo/generate_assets.py dist/demo
-          cp wasm/demo/ASSETS.md dist/demo/
+          cp build-wasm/pvz-portable.js build-wasm/pvz-portable.wasm build-wasm/jszip.min.js build-wasm/JSZip-LICENSE.markdown dist/
           cp LICENSE COPYING dist/
           touch dist/.nojekyll
           printf '{"sourceCommit":"%s"}\n' "$(git rev-parse HEAD)" > dist/build-info.json
           test -s dist/index.html
           test -s dist/pvz-portable.js
           test -s dist/pvz-portable.wasm
-          test -s dist/demo/manifest.json
+          test -s dist/jszip.min.js
           "${EMSDK_NODE:-node}" -e '
             const { readFileSync } = require("node:fs");
             new WebAssembly.Module(readFileSync(process.argv[1]));
@@ -114,7 +119,7 @@ jobs:
           {
             printf '### Preview build\n\nSource commit: %s\n\n' "$(git rev-parse HEAD)"
             printf '| File | Bytes | SHA-256 |\n| --- | ---: | --- |\n'
-            for file in dist/index.html dist/pvz-portable.js dist/pvz-portable.wasm dist/demo/manifest.json; do
+            for file in dist/index.html dist/pvz-portable.js dist/pvz-portable.wasm dist/jszip.min.js; do
               bytes="$(stat -c '%s' "$file")"
               digest="$(sha256sum "$file")"
               printf '| %s | %s | %s |\n' "$file" "$bytes" "${digest%% *}"
@@ -124,12 +129,12 @@ jobs:
       - name: Upload the complete preview site
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: original-demo-site
+          name: goty-web-site
           path: dist/
           include-hidden-files: true
           if-no-files-found: error
 
-  play:
+  acceptance:
     needs: build
     if: ${{ !cancelled() && (needs.build.result == 'success' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04
@@ -145,38 +150,38 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: original-demo-site
+          name: goty-web-site
           path: ${{ runner.temp }}/preview/pvZ-CF
 
       - name: Install Chromium for acceptance
         shell: bash
         run: |
-          npm install --prefix "$RUNNER_TEMP/demo-browser" --no-package-lock --no-audit --no-fund playwright@1.58.2
-          "$RUNNER_TEMP/demo-browser/node_modules/.bin/playwright" install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/goty-browser" --no-package-lock --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/goty-browser/node_modules/.bin/playwright" install --with-deps chromium
 
-      - name: Play the original first stage in a fresh browser
+      - name: Verify import, launch bridge and browser-local consent
         shell: bash
         env:
-          PLAYWRIGHT_DIRECTORY: ${{ runner.temp }}/demo-browser
-          DEMO_EVIDENCE_DIRECTORY: ${{ runner.temp }}/evidence
-          DEMO_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || inputs.source_commit }}
+          PLAYWRIGHT_DIRECTORY: ${{ runner.temp }}/goty-browser
+          GOTY_EVIDENCE_DIRECTORY: ${{ runner.temp }}/evidence
+          GOTY_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || inputs.source_commit }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            export DEMO_TARGET_URL=http://127.0.0.1:8131/pvZ-CF/
+            export GOTY_TARGET_URL=http://127.0.0.1:8131/pvZ-CF/
             python3 -m http.server 8131 --bind 127.0.0.1 --directory "$RUNNER_TEMP/preview" \
               > "$RUNNER_TEMP/preview-http.log" 2>&1 &
             preview_server="$!"
             trap 'kill "$preview_server"' EXIT
-            curl --fail --silent --show-error --retry 10 --retry-connrefused "$DEMO_TARGET_URL" > /dev/null
+            curl --fail --silent --show-error --retry 10 --retry-connrefused "$GOTY_TARGET_URL" > /dev/null
           else
-            export DEMO_TARGET_URL=https://jacklilyhello.github.io/pvZ-CF/
+            export GOTY_TARGET_URL=https://jacklilyhello.github.io/pvZ-CF/
           fi
-          node wasm/demo/acceptance.cjs
+          node wasm/tests/goty-acceptance.cjs
 
       - name: Upload the screenshot and browser report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: original-demo-browser-evidence
+          name: goty-browser-evidence
           path: ${{ runner.temp }}/evidence/
           if-no-files-found: warn

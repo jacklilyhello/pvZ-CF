@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>温室防线 · pvZ-CF</title>
+<title>PvZ Portable — Web</title>
+<script src="jszip.min.js"></script>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
-    color-scheme: dark;
-    background: #101b1b; color: #f3f4e5;
+    background: #1a1a2e; color: #eee;
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     min-height: 100vh;
 }
@@ -20,48 +20,24 @@ body.game-mode {
     overflow: hidden;
 }
 #upload-screen {
-    padding: 2em 1.25em;
-    width: min(880px, 100%);
+    text-align: center; padding: 2em 1.25em;
+    max-width: 600px; width: min(600px, 100%);
     min-height: 100vh; margin: 0 auto;
     display: flex; flex-direction: column; justify-content: center;
 }
-.landing-nav {
-    display: flex; justify-content: flex-end;
-    font-size: 0.85rem; margin-bottom: 0.8rem;
+#upload-screen h1 { font-size: 1.8em; margin-bottom: 0.35em; color: #4ecca3; }
+#upload-screen h1 a { color: inherit; text-decoration: none; }
+#upload-screen h1 a:hover { text-decoration: underline; }
+#project-links {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 0.9em;
+    font-size: 0.9em; margin-bottom: 0.75em;
 }
-.landing-nav a, #upload-screen a { color: #b4debc; }
-#upload-screen p { margin: 0.5em 0; line-height: 1.65; color: #c5d2c9; }
-.trial-panel {
-    position: relative; isolation: isolate; overflow: hidden;
-    background: radial-gradient(ellipse at 100% 100%, #2c6248 0%, #17372d 50%, #1b2824 100%);
-    border: 1px solid #476857; border-radius: 20px;
-    padding: clamp(1.5rem, 7vw, 4.75rem);
-}
-.trial-panel::before {
-    content: ''; position: absolute; inset: 6% -10% -60% 44%; z-index: -1;
-    border: 2px solid #94c59855; border-radius: 50% 50% 0 0;
-    background: repeating-linear-gradient(90deg, transparent 0 26px, #94c59840 27px 28px),
-                repeating-linear-gradient(transparent 0 38px, #94c59835 39px 40px);
-    transform: rotate(-12deg);
-}
-.trial-panel h1 { font-size: clamp(2.4rem, 7vw, 4.5rem); line-height: 1.1; color: #f3f4e5; }
-.trial-panel p { max-width: 27rem; }
-#start-demo-btn {
-    background: #d8ef9c; color: #182b22; border: 1px solid transparent; border-radius: 8px;
-    padding: 0.8rem 1.35rem; margin-top: 1.2rem; font: inherit; font-weight: 700; cursor: pointer;
-}
-#start-demo-btn:hover { background: #ebf7c3; }
-#start-demo-btn:disabled { opacity: 0.65; cursor: progress; }
-#demo-status { margin-top: 0.85rem; }
-#demo-status.has-error { color: #ffb8a7; }
-#goty-import { margin-top: 1.05rem; padding: 1rem 1.25rem; border: 1px solid #39564c; border-radius: 12px; }
-#goty-import summary { cursor: pointer; font-weight: 650; }
-#goty-import[open] summary { margin-bottom: 0.9rem; }
-#upload-screen .note { font-size: 0.82rem; color: #a9b9ae; margin-top: 1rem; }
-:where(button, summary, a):focus-visible { outline: 2px solid #e6f2ac; outline-offset: 3px; }
+#project-links a { color: #4ecca3; text-decoration: underline; }
+#upload-screen p  { margin: 0.5em 0; line-height: 1.5; color: #bbb; }
+#upload-screen .note { font-size: 0.85em; color: #888; margin-top: 1em; }
 #drop-zone {
     border: 2px dashed #4ecca3; border-radius: 12px;
-    padding: 2em; margin: 1.5em 0; text-align: center;
+    padding: 2em; margin: 1.5em 0;
     transition: background 0.3s, border-color 0.3s, transform 0.2s;
 }
 #drop-zone:hover, #drop-zone.dragover { background: rgba(78,204,163,0.1); }
@@ -130,16 +106,21 @@ body.game-mode {
 #file-list div.missing { color: #e74c3c; }
 #loading-drop-zone { display: none; margin-top: 0.6em; color: #4ecca3; font-size: 0.9em; }
 #loading-drop-zone.has-error { display: block; color: #e74c3c; }
-#upload-save-actions {
+#resource-memory-actions, #upload-save-actions {
     display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6em;
     margin-top: 0.75em;
 }
-#upload-save-actions button {
+#resource-memory-actions label { align-self: center; }
+#upload-screen #resource-memory-status { font-size: 0.9em; }
+#resource-memory-status:empty { margin: 0; }
+#forget-resources, #upload-save-actions button {
     background: #2b2b40; color: #4ecca3; border: 1px solid #4ecca3;
     border-radius: 8px; padding: 0.6em 1em; cursor: pointer;
 }
-#upload-save-actions button:hover { background: rgba(78,204,163,0.12); }
-#upload-save-actions button:disabled { opacity: 0.4; cursor: default; }
+#forget-resources:hover, #upload-save-actions button:hover { background: rgba(78,204,163,0.12); }
+#forget-resources:disabled, #upload-save-actions button:disabled, .resource-action:disabled {
+    opacity: 0.4; cursor: default;
+}
 #canvas-container { display: none; width: 100vw; height: 100vh; position: fixed; inset: 0;
     justify-content: center; align-items: center; background: #000; overflow: hidden; }
 #canvas-container:fullscreen {
@@ -173,16 +154,6 @@ canvas#canvas {
 }
 #save-toolbar button:hover { background: rgba(78,204,163,0.2); }
 #save-toolbar button:disabled { opacity: 0.4; cursor: default; }
-#trial-toolbar {
-    position: absolute; top: 8px; right: 8px; z-index: 10;
-    display: none;
-}
-#trial-toolbar button {
-    border: 1px solid #719a79; border-radius: 6px; padding: 0.4rem 0.75rem;
-    background: #142b24; color: #e4f2cd; font: inherit; cursor: pointer;
-}
-body.demo-mode #save-toolbar { display: none; }
-body.demo-mode #trial-toolbar { display: block; }
 
 @media (max-height: 760px), (max-width: 640px) {
     body.upload-mode { justify-content: flex-start; }
@@ -193,18 +164,18 @@ body.demo-mode #trial-toolbar { display: block; }
 </style>
 </head>
 <body class="upload-mode">
-<main id="upload-screen">
-    <nav class="landing-nav" aria-label="项目"><a href="https://github.com/jacklilyhello/pvZ-CF">项目源码</a></nav>
-    <section class="trial-panel" aria-labelledby="trial-title">
-        <h1 id="trial-title">温室防线</h1>
-        <p>布置植物，挡住闯进温室的采掘机器人。</p>
-        <button id="start-demo-btn" type="button">开始试玩</button>
-        <p id="demo-status" role="status" hidden></p>
-    </section>
-    <details id="goty-import">
-        <summary>导入自己的 GOTY 素材</summary>
-        <div lang="en">
-    <p>To play the GOTY edition, provide <code>main.pak</code> and the complete <code>properties/</code> folder from your purchased copy of Plants&nbsp;vs.&nbsp;Zombies GOTY Edition.</p>
+<div id="upload-screen">
+    <h1><a href="https://github.com/wszqkzqk/PvZ-Portable" target="_blank" rel="noopener noreferrer">PvZ Portable | Play Anywhere</a></h1>
+    <p id="project-links">
+        <a href="https://github.com/wszqkzqk/PvZ-Portable" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/wszqkzqk/PvZ-Portable/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+        <a href="https://github.com/wszqkzqk/PvZ-Portable/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+    </p>
+    <p>Community-driven re-implementation for <strong>all desktop, mobile, and web</strong>. Play instantly in your browser with no installation. <strong>No game resources are included.</strong></p>
+    <p>To use this engine, you <strong>MUST</strong> legally purchase the original game on <a href="https://store.steampowered.com/app/3590/Plants_vs_Zombies_GOTY_Edition/" target="_blank" style="color:#4ecca3;text-decoration:underline;">Steam</a> or <a href="https://www.ea.com/games/plants-vs-zombies/plants-vs-zombies" target="_blank" style="color:#4ecca3;text-decoration:underline;">EA's official website</a>.<br>
+    Please provide your own <code>main.pak</code> and <code>properties/</code> folder from your legally purchased copy of Plants&nbsp;vs.&nbsp;Zombies GOTY Edition.</p>
+    <p style="font-size: 0.85em; color: #888; font-style: italic; line-height: 1.4; max-width: 600px; margin: 0 auto 1.5em auto;">Disclaimer: This strictly educational project is a community-driven engine re-implementation. It is not affiliated with, authorized, or endorsed by PopCap Games or Electronic Arts.</p>
+
     <div id="drop-zone">
         <p id="drop-zone-title">📂 Drop resources here — import and play instantly!</p>
         <p id="drop-zone-subtitle">Drop a ZIP or folder containing <code>main.pak</code> &amp; <code>properties/</code>, or pick one below:</p>
@@ -226,6 +197,11 @@ body.demo-mode #trial-toolbar { display: block; }
         <input type="file" id="file-input" multiple webkitdirectory>
         <input type="file" id="resource-zip-input" accept=".zip,application/zip,application/x-zip-compressed" style="display:none">
     </div>
+    <div id="resource-memory-actions">
+        <label><input id="remember-resources" type="checkbox" autocomplete="off"> Remember GOTY resources in this browser</label>
+        <button id="forget-resources" type="button" hidden>Forget saved resources</button>
+    </div>
+    <p id="resource-memory-status" role="status"></p>
     <div id="upload-save-actions">
         <button id="upload-save-import-btn" title="Import saves from ZIP before starting">Import Save ZIP</button>
         <button id="upload-save-import-dir-btn" title="Import saves from a folder before starting">Import Save Folder</button>
@@ -234,18 +210,14 @@ body.demo-mode #trial-toolbar { display: block; }
     <input type="file" id="upload-save-import-input" accept=".zip" style="display:none">
     <input type="file" id="upload-save-import-dir-input" multiple webkitdirectory style="display:none">
 
-    <p class="note">Your imported files stay in this browser. GOTY saves are stored locally via IndexedDB.</p>
-        </div>
-    </details>
-    <p class="note" lang="en">Built on <a href="https://github.com/wszqkzqk/PvZ-Portable">PvZ-Portable</a> by Zhou Qiankang and contributors. Engine licensed under LGPL-3.0-or-later. This project is unaffiliated with PopCap Games and Electronic Arts.</p>
-</main>
+    <p class="note">Your files stay in your browser. Remembering resources does not affect your saved games.</p>
+    <p class="note">Starting the game indicates that you have read the notices above and acknowledge the no-warranty terms of the LGPL v3.0-or-later license for this code.</p>
+    <p class="note">Copyright (C) 2026 Zhou Qiankang &lt;<a href="mailto:wszqkzqk@qq.com" style="color:#4ecca3;text-decoration:underline;">wszqkzqk@qq.com</a>&gt;</p>
+</div>
 
 <div id="canvas-container">
     <div id="save-toolbar">
         <button id="save-export-btn" title="Export saves as ZIP">💾 Export Saves</button>
-    </div>
-    <div id="trial-toolbar">
-        <button id="trial-home-btn" type="button">返回首页</button>
     </div>
     <canvas id="canvas" width="800" height="600" tabindex="0"></canvas>
 </div>
@@ -279,13 +251,12 @@ Module.canvas.addEventListener('contextmenu', function(e) {
 <script>
 'use strict';
 
-const collectedFiles = new Map();
-let hasPak = false;
-let hasProperties = false;
+let collectedFiles = new Map();
+let resourceControlsBusy = false;
+let hasRememberedResources = false;
+let usingRememberedResources = false;
 let savesMounted = false;
 let gameStarted = false;
-let launchingGame = false;
-let zipLibraryPromise = null;
 let saveSyncIntervalId = null;
 let saveSyncInFlight = null;
 let saveSyncQueued = false;
@@ -294,6 +265,9 @@ let saveFsReadyPromise = null;
 
 const SAVE_SYNC_INTERVAL_MS = 5000;
 const SAVE_CLOSE_WARNING_MS = 7000;
+const RESOURCE_DB_NAME = 'pvz-portable-resources';
+const RESOURCE_STORE_NAME = 'packs';
+const REMEMBERED_RESOURCE_KEY = 'remembered';
 
 const dropZone    = document.getElementById('drop-zone');
 const fileInput   = document.getElementById('file-input');
@@ -308,18 +282,11 @@ const uploadSaveClearBtn = document.getElementById('upload-save-clear-btn');
 const uploadSaveImportInput = document.getElementById('upload-save-import-input');
 const uploadSaveImportDirInput = document.getElementById('upload-save-import-dir-input');
 const reselectLink = document.getElementById('reselect-link');
-const startDemoBtn = document.getElementById('start-demo-btn');
-const demoStatus = document.getElementById('demo-status');
+const rememberResources = document.getElementById('remember-resources');
+const forgetResources = document.getElementById('forget-resources');
+const resourceMemoryStatus = document.getElementById('resource-memory-status');
 
 let runtimeReloadScheduled = false;
-
-startDemoBtn.addEventListener('click', startDemo);
-document.getElementById('trial-home-btn').addEventListener('click', () => window.location.reload());
-window.addEventListener('pvz-trial', ({ detail }) => {
-    if (detail?.event === 'error' && document.body.classList.contains('demo-mode')) {
-        reportDemoError(detail.message || '引擎无法读取试玩资源');
-    }
-});
 
 dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('dragover'); });
 dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
@@ -333,31 +300,35 @@ dropZone.addEventListener('drop', async e => {
         const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
         if (entry) entries.push(entry);
     }
-    for (const entry of entries) {
-        if (entry.isFile && entry.name && entry.name.toLowerCase().endsWith('.zip')) {
-            const file = await new Promise(r => entry.file(r));
-            await importResourceZip(file, browseZipBtn);
-            continue;
+    if (!entries.length) return;
+    await selectResources(async files => {
+        for (const entry of entries) {
+            if (entry.isFile && entry.name && entry.name.toLowerCase().endsWith('.zip')) {
+                const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+                await importResourceZip(file, files);
+            } else {
+                await traverseEntry(entry, '', files);
+            }
         }
-        await traverseEntry(entry, '');
-    }
-    refreshUI();
+    });
 });
 browseFolderBtn.addEventListener('click', () => fileInput.click());
-fileInput.addEventListener('change', () => { handleFileList(fileInput.files); refreshUI(); });
+fileInput.addEventListener('change', () => {
+    const selected = Array.from(fileInput.files);
+    fileInput.value = '';
+    if (selected.length) void selectResources(files => handleFileList(selected, files));
+});
 browseZipBtn.addEventListener('click', () => resourceZipInput.click());
-resourceZipInput.addEventListener('change', async () => {
+resourceZipInput.addEventListener('change', () => {
     const file = resourceZipInput.files && resourceZipInput.files[0];
-    if (!file) return;
-    await importResourceZip(file, browseZipBtn);
     resourceZipInput.value = '';
-    refreshUI();
+    if (file) void selectResources(files => importResourceZip(file, files));
 });
 
 function normalizeResourcePath(path) {
     const cleanPath = path.replace(/\\/g, '/').replace(/^\/+/, '');
     const parts = cleanPath.split('/').filter(Boolean);
-    if (parts.length === 0) return '';
+    if (parts.length === 0 || parts.some(part => part === '.' || part === '..' || part.includes('\0'))) return '';
     if (parts[0] === 'main.pak' || parts[0] === 'properties') return parts.join('/');
     if (parts.length > 1) return parts.slice(1).join('/');
     return parts[0];
@@ -374,81 +345,229 @@ function normalizeSaveImportPath(path) {
     return parts[0];
 }
 
-async function traverseEntry(entry, basePath) {
+async function traverseEntry(entry, basePath, files) {
     if (entry.isFile) {
-        const file = await new Promise(r => entry.file(r));
+        const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
         const rawPath = basePath ? basePath + '/' + entry.name : entry.name;
         const path = normalizeResourcePath(rawPath);
         if (!path) return;
-        collectedFiles.set(path, file);
+        files.set(path, file);
     } else if (entry.isDirectory) {
         const dirPath = basePath ? basePath + '/' + entry.name : entry.name;
         const reader = entry.createReader();
         let batch;
         do {
             batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
-            for (const child of batch) await traverseEntry(child, dirPath);
+            for (const child of batch) await traverseEntry(child, dirPath, files);
         } while (batch.length > 0);
     }
 }
 
-function handleFileList(files) {
-    for (const f of files) {
+function handleFileList(selected, files) {
+    for (const f of selected) {
         const path = normalizeResourcePath(f.webkitRelativePath || f.name);
         if (!path) continue;
-        collectedFiles.set(path, f);
+        files.set(path, f);
     }
 }
 
-function loadZipLibrary() {
-    if (zipLibraryPromise) return zipLibraryPromise;
-    zipLibraryPromise = new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.2/dist/jszip.min.js';
-        script.onload = () => resolve(window.JSZip);
-        script.onerror = () => {
-            zipLibraryPromise = null;
-            script.remove();
-            reject(new Error('Could not load ZIP support. Try again or choose a folder.'));
-        };
-        document.head.appendChild(script);
-    });
-    return zipLibraryPromise;
+async function importResourceZip(file, files) {
+    const zip = await JSZip.loadAsync(file);
+    for (const [name, entry] of Object.entries(zip.files)) {
+        if (entry.dir) continue;
+        const path = normalizeResourcePath(name);
+        if (path) files.set(path, await entry.async('blob'));
+    }
 }
 
-async function importResourceZip(file, btn) {
-    btn.disabled = true;
-    const oldHTML = btn.innerHTML;
-    btn.textContent = '⏳ Importing ZIP…';
+function hasProperties(files) {
+    return Array.from(files.keys()).some(path => path.startsWith('properties/'));
+}
+
+function hasRequiredResources(files) {
+    return files.has('main.pak') && hasProperties(files);
+}
+
+function resourceActionsLocked() {
+    return resourceControlsBusy || dropZone.classList.contains('loading');
+}
+
+async function withResourceControlsLocked(operation) {
+    if (resourceActionsLocked()) return;
+    resourceControlsBusy = true;
+    refreshUI();
     try {
-        const JSZip = await loadZipLibrary();
-        const zip = await JSZip.loadAsync(file);
-        const entries = Object.keys(zip.files).filter(name => !zip.files[name].dir);
-
-        for (const name of entries) {
-            const destPath = normalizeResourcePath(name);
-            if (!destPath) continue;
-            const data = await zip.files[name].async('uint8array');
-            collectedFiles.set(destPath, new File([data], destPath.split('/').pop()));
-        }
-    } catch (e) {
-        console.error('Resource ZIP import failed:', e);
-        alert('Resource ZIP import failed: ' + e.message);
+        await operation();
     } finally {
-        btn.disabled = false;
-        btn.innerHTML = oldHTML;
+        resourceControlsBusy = false;
+        refreshUI();
     }
 }
+
+function selectResources(readFiles) {
+    return withResourceControlsLocked(async () => {
+        const replacing = hasRequiredResources(collectedFiles);
+        const files = replacing ? new Map() : new Map(collectedFiles);
+        resourceMemoryStatus.textContent = 'Reading selected game resources…';
+        try {
+            await readFiles(files);
+            if (files.size === 0) {
+                resourceMemoryStatus.textContent = 'No resources were found in the selection.';
+                return;
+            }
+            collectedFiles = files;
+            usingRememberedResources = false;
+            if (replacing) rememberResources.checked = false;
+            resourceMemoryStatus.textContent = hasRememberedResources ? 'A resource set is saved in this browser.' : '';
+            await rememberSelectedResources();
+        } catch (error) {
+            console.error('Resource import failed:', error);
+            resourceMemoryStatus.textContent = 'Resource import failed. ' + (error.message || error);
+        }
+    });
+}
+
+function transactResourceMemory(mode, operation) {
+    return new Promise((resolve, reject) => {
+        const open = indexedDB.open(RESOURCE_DB_NAME, 1);
+        let blocked = false;
+        open.onupgradeneeded = () => open.result.createObjectStore(RESOURCE_STORE_NAME);
+        open.onerror = () => reject(open.error);
+        open.onblocked = () => {
+            blocked = true;
+            reject(new Error('Resource storage is busy in another tab.'));
+        };
+        open.onsuccess = () => {
+            const db = open.result;
+            if (blocked) {
+                db.close();
+                return;
+            }
+            try {
+                const tx = db.transaction(RESOURCE_STORE_NAME, mode);
+                const request = operation(tx.objectStore(RESOURCE_STORE_NAME));
+                tx.oncomplete = () => {
+                    db.close();
+                    resolve(request.result);
+                };
+                tx.onabort = () => {
+                    db.close();
+                    reject(tx.error || new Error('Resource storage transaction was interrupted.'));
+                };
+            } catch (error) {
+                db.close();
+                reject(error);
+            }
+        };
+    });
+}
+
+function isRememberedResourcePath(path) {
+    return typeof path === 'string' && (path === 'main.pak' || path.startsWith('properties/')) &&
+        path === normalizeResourcePath(path);
+}
+
+async function rememberSelectedResources() {
+    if (!rememberResources.checked) return;
+    if (!hasRequiredResources(collectedFiles)) {
+        resourceMemoryStatus.textContent = 'Complete an import to remember the resources.';
+        return;
+    }
+    if (!collectedFiles.get('main.pak').size) {
+        rememberResources.checked = false;
+        resourceMemoryStatus.textContent = 'An empty main.pak cannot be remembered.';
+        return;
+    }
+
+    // Store Blobs at game-relative paths without the original filename metadata.
+    const entries = [];
+    for (const [path, file] of collectedFiles) {
+        if (isRememberedResourcePath(path)) entries.push([path, file.slice(0, file.size, file.type)]);
+    }
+    resourceMemoryStatus.textContent = 'Saving resources to this browser…';
+    try {
+        await transactResourceMemory('readwrite', store => store.put(entries, REMEMBERED_RESOURCE_KEY));
+        hasRememberedResources = true;
+        resourceMemoryStatus.textContent = 'Resources remembered. Next time, choose Start Game.';
+    } catch (error) {
+        console.warn('Could not remember game resources:', error);
+        rememberResources.checked = false;
+        const reason = error.name === 'QuotaExceededError' ? 'Browser storage is full.' : 'Browser storage is unavailable.';
+        resourceMemoryStatus.textContent = reason + ' You can still play with this selection.';
+    }
+}
+
+async function restoreRememberedResources() {
+    let record;
+    try {
+        record = await transactResourceMemory('readonly', store => store.get(REMEMBERED_RESOURCE_KEY));
+    } catch (error) {
+        console.warn('Could not read remembered game resources:', error);
+        resourceMemoryStatus.textContent = 'Browser resource storage is unavailable. You can still import files.';
+        return;
+    }
+    if (record === undefined) return;
+    hasRememberedResources = true;
+    if (!Array.isArray(record) || !record.every(entry => Array.isArray(entry) && entry.length === 2 &&
+        isRememberedResourcePath(entry[0]) && entry[1] instanceof Blob)) {
+        resourceMemoryStatus.textContent = 'Saved resources are incomplete. Import a fresh copy or forget the saved resources.';
+        return;
+    }
+
+    const files = new Map(record);
+    if (files.size !== record.length || !hasRequiredResources(files) || !files.get('main.pak').size) {
+        resourceMemoryStatus.textContent = 'Saved resources are incomplete. Import a fresh copy or forget the saved resources.';
+        return;
+    }
+    collectedFiles = files;
+    usingRememberedResources = true;
+    rememberResources.checked = true;
+    resourceMemoryStatus.textContent = 'Remembered resources are ready. Choose Start Game.';
+}
+
+async function forgetRememberedResources() {
+    rememberResources.checked = false;
+    if (!hasRememberedResources) {
+        resourceMemoryStatus.textContent = '';
+        return;
+    }
+    try {
+        await transactResourceMemory('readwrite', store => store.delete(REMEMBERED_RESOURCE_KEY));
+        hasRememberedResources = false;
+        if (usingRememberedResources) {
+            collectedFiles.clear();
+            usingRememberedResources = false;
+        }
+        resourceMemoryStatus.textContent = 'Remembered resources removed. Your saved games are unaffected.';
+    } catch (error) {
+        console.warn('Could not remove remembered game resources:', error);
+        rememberResources.checked = usingRememberedResources;
+        resourceMemoryStatus.textContent = 'Could not forget the saved resources. Try again.';
+    }
+}
+
+rememberResources.addEventListener('change', () => {
+    void withResourceControlsLocked(rememberResources.checked ? rememberSelectedResources : forgetRememberedResources);
+});
+forgetResources.addEventListener('click', () => {
+    void withResourceControlsLocked(forgetRememberedResources);
+});
 
 function refreshUI() {
-    hasPak = collectedFiles.has('main.pak');
-    hasProperties = false;
-    for (const key of collectedFiles.keys()) {
-        if (key.startsWith('properties/')) { hasProperties = true; break; }
-    }
-
-    const allReady = hasPak && hasProperties;
+    const hasPak = collectedFiles.has('main.pak');
+    const hasProps = hasProperties(collectedFiles);
+    const allReady = hasPak && hasProps && !dropZone.classList.contains('loading');
     const hasAny = collectedFiles.size > 0;
+    const controlsLocked = resourceActionsLocked();
+
+    browseFolderBtn.disabled = controlsLocked;
+    browseZipBtn.disabled = controlsLocked;
+    fileInput.disabled = controlsLocked;
+    resourceZipInput.disabled = controlsLocked;
+    rememberResources.disabled = controlsLocked;
+    forgetResources.disabled = controlsLocked;
+    forgetResources.hidden = !hasRememberedResources;
+    dropZone.setAttribute('aria-busy', String(controlsLocked));
 
     fileListDiv.innerHTML = '';
     if (hasAny) {
@@ -459,12 +578,12 @@ function refreshUI() {
             fileListDiv.appendChild(d);
         };
         show('main.pak', hasPak);
-        show('properties/', hasProperties);
+        show('properties/', hasProps);
     }
     fileListDiv.classList.toggle('has-items', hasAny);
 
     dropZone.classList.toggle('ready', allReady);
-    if (allReady) {
+    if (allReady && !controlsLocked) {
         dropZone.setAttribute('tabindex', '0');
         dropZone.setAttribute('role', 'button');
         dropZone.setAttribute('aria-label', 'Start Game');
@@ -477,7 +596,7 @@ function refreshUI() {
 
 // Click or keyboard activate the drop zone when ready → start game
 function handleDropZoneActivate(e) {
-    if (!dropZone.classList.contains('ready')) return;
+    if (resourceActionsLocked() || !dropZone.classList.contains('ready')) return;
     if (e.target.closest('#drop-zone-reselect') || e.target.closest('#file-list')) return;
     startGame();
 }
@@ -489,7 +608,11 @@ dropZone.addEventListener('keydown', e => {
 // Re-select link reverts to upload mode
 reselectLink.addEventListener('click', e => {
     e.stopPropagation();
+    if (resourceActionsLocked()) return;
     collectedFiles.clear();
+    usingRememberedResources = false;
+    rememberResources.checked = false;
+    resourceMemoryStatus.textContent = hasRememberedResources ? 'A resource set is still saved in this browser.' : '';
     fileInput.value = '';
     resourceZipInput.value = '';
     refreshUI();
@@ -574,88 +697,10 @@ function startSaveAutosync() {
     }, SAVE_SYNC_INTERVAL_MS);
 }
 
-function writeResource(path, data) {
-    const directory = path.slice(0, path.lastIndexOf('/'));
-    if (directory) Module.FS.mkdirTree(directory);
-    Module.FS.writeFile(path, data);
-}
-
-function showGame(isDemo) {
-    document.body.classList.remove('upload-mode');
-    document.body.classList.add('game-mode');
-    document.body.classList.toggle('demo-mode', isDemo);
-    document.getElementById('upload-screen').style.display = 'none';
-    document.getElementById('canvas-container').style.display = 'flex';
-    resizeCanvas();
-    window.addEventListener('resize', resizeCanvas);
-    Module.canvas.focus();
-}
-
-function restoreLanding() {
-    document.getElementById('canvas-container').style.display = 'none';
-    document.getElementById('upload-screen').style.display = '';
-    document.body.classList.remove('game-mode', 'demo-mode');
-    document.body.classList.add('upload-mode');
-    window.removeEventListener('resize', resizeCanvas);
-    launchingGame = false;
-    startDemoBtn.disabled = false;
-}
-
-async function fetchDemoFile(url) {
-    const response = await fetch(url, { redirect: 'error' });
-    if (!response.ok) throw new Error(`${url.pathname} (HTTP ${response.status})`);
-    return response;
-}
-
-function reportDemoError(message) {
-    restoreLanding();
-    demoStatus.textContent = '无法启动试玩。' + message;
-    demoStatus.classList.add('has-error');
-}
-
-async function startDemo() {
-    if (launchingGame) return;
-    launchingGame = true;
-    startDemoBtn.disabled = true;
-    demoStatus.hidden = false;
-    demoStatus.classList.remove('has-error');
-    demoStatus.textContent = '正在准备试玩…';
-
-    try {
-        const demoUrl = new URL('./demo/', document.baseURI);
-        const [manifest] = await Promise.all([
-            fetchDemoFile(new URL('manifest.json', demoUrl)).then(response => response.json()),
-            window.moduleReadyPromise,
-        ]);
-        const files = manifest.files;
-        const validPath = /^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
-        if (!Array.isArray(files) || !files.length || new Set(files).size !== files.length
-            || files.some(path => typeof path !== 'string' || !validPath.test(path))) {
-            throw new Error('试玩资源清单无效');
-        }
-        for (const [index, path] of files.entries()) {
-            demoStatus.textContent = `正在加载资源 ${index + 1}/${files.length}…`;
-            const response = await fetchDemoFile(new URL(path, demoUrl));
-            const bytes = new Uint8Array(await response.arrayBuffer());
-            if (!bytes.length) throw new Error(`空文件 ${path}`);
-            writeResource('/demo/' + path, bytes);
-        }
-
-        demoStatus.textContent = '正在打开关卡…';
-        showGame(true);
-        Module.callMain(['--trial']);
-    } catch (error) {
-        console.error('Failed to start trial:', error);
-        reportDemoError(error.message);
-    }
-}
-
 async function startGame() {
-    if (launchingGame) return;
-    launchingGame = true;
-    startDemoBtn.disabled = true;
     dropZone.classList.remove('ready');
     dropZone.classList.add('loading');
+    refreshUI();
     dropZone.style.pointerEvents = 'none';
     loadStatus.style.display = 'block';
     loadStatus.classList.remove('has-error');
@@ -675,7 +720,13 @@ async function startGame() {
                 + (totalBytes / 1048576).toFixed(1) + ' MiB';
 
             const data = new Uint8Array(await file.arrayBuffer());
-            writeResource('/' + path, data);
+            const parts = path.split('/');
+            let dir = '/';
+            for (let j = 0; j < parts.length - 1; j++) {
+                dir += (dir === '/' ? '' : '/') + parts[j];
+                try { Module.FS.mkdir(dir); } catch (e) {}
+            }
+            Module.FS.writeFile('/' + path, data);
             processedBytes += file.size;
 
             if ((i + 1) % 4 === 0) await new Promise(r => setTimeout(r, 0));
@@ -684,7 +735,14 @@ async function startGame() {
         loadStatus.textContent = 'Restoring saved data…';
         await ensureSaveFsReady();
 
-        showGame(false);
+        document.body.classList.remove('upload-mode');
+        document.body.classList.add('game-mode');
+        document.getElementById('upload-screen').style.display = 'none';
+        document.getElementById('canvas-container').style.display = 'flex';
+
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
         loadStatus.style.display = 'none';
         gameStarted = true;
         lastSaveSyncAt = Date.now();
@@ -698,9 +756,12 @@ async function startGame() {
         console.error('Failed to start game:', e);
         loadStatus.textContent = 'Error: ' + (e.message || e);
         loadStatus.classList.add('has-error');
-        restoreLanding();
+        document.getElementById('canvas-container').style.display = 'none';
+        document.getElementById('upload-screen').style.display = '';
+        document.body.classList.remove('game-mode');
+        document.body.classList.add('upload-mode');
         dropZone.classList.remove('loading');
-        dropZone.classList.add('ready');
+        refreshUI();
         dropZone.style.pointerEvents = '';
     }
 }
@@ -730,7 +791,6 @@ async function exportSaves() {
         const files = collectSaveFiles('/saves/userdata');
         if (files.length === 0) { alert('No save data found.'); return; }
 
-        const JSZip = await loadZipLibrary();
         const zip = new JSZip();
         for (const fullPath of files) {
             zip.file(fullPath.replace(/^\/saves\//, ''), Module.FS.readFile(fullPath));
@@ -757,7 +817,6 @@ async function importSaves(file, btn) {
     const oldText = btn.textContent;
     btn.textContent = '⏳ Importing…';
     try {
-        const JSZip = await loadZipLibrary();
         const zip = await JSZip.loadAsync(file);
         const entries = Object.keys(zip.files).filter(n => !zip.files[n].dir);
 
@@ -907,7 +966,11 @@ window.onGameExit = function() {
     if (document.fullscreenElement) {
         document.exitFullscreen().catch(function() {});
     }
-    restoreLanding();
+    document.getElementById('canvas-container').style.display = 'none';
+    document.getElementById('upload-screen').style.display = '';
+    document.body.classList.remove('game-mode');
+    document.body.classList.add('upload-mode');
+    window.removeEventListener('resize', resizeCanvas);
     // Restore drop-zone to 'ready' state so the user can re-launch.
     dropZone.classList.remove('loading');
     dropZone.style.pointerEvents = '';
@@ -925,6 +988,8 @@ window.onGameExit = function() {
 
     window.setTimeout(() => window.location.reload(), 0);
 };
+
+void withResourceControlsLocked(restoreRememberedResources);
 </script>
 </body>
 </html>

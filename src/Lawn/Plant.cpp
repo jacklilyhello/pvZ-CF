@@ -159,8 +159,7 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 	mRenderOrder = CalcRenderOrder();
 
 	Reanimation* aBodyReanim = nullptr;
-	if (aPlantDef.mReanimationType != ReanimationType::REANIM_NONE &&
-		(!mBoard || !mBoard->mGreenhouseTrial))
+	if (aPlantDef.mReanimationType != ReanimationType::REANIM_NONE)
 	{
 		float aOffsetY = PlantDrawHeightOffset(mBoard, this, mSeedType, mPlantCol, mRow);
 		aBodyReanim = mApp->AddReanimation(0.0f, aOffsetY, mRenderOrder + 1, aPlantDef.mReanimationType);
@@ -3672,13 +3671,6 @@ float PlantDrawHeightOffset(Board* theBoard, Plant* thePlant, SeedType theSeedTy
 
 void Plant::GetPeaHeadOffset(int& theOffsetX, int& theOffsetY)
 {
-	if (mBoard && mBoard->mGreenhouseTrial)
-	{
-		theOffsetX = 38;
-		theOffsetY = 67;
-		return;
-	}
-
 	Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
 
 	int aTrackIndex = 0;

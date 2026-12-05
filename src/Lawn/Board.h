@@ -49,7 +49,6 @@ constexpr const int MAX_RENDER_ITEMS = 2048;
 constexpr const int PROGRESS_METER_COUNTER = 150;
 
 class LawnApp;
-class GreenhouseTrial;
 class CursorObject;
 class CursorPreview;
 class GameButton;
@@ -321,8 +320,6 @@ public:
 	int					PixelToGridXKeepOnBoard(int theX, int theY);
 	int					PixelToGridYKeepOnBoard(int theX, int theY);
 	void							UpdateGameObjects();
-	void UpdateActors();
-	std::unique_ptr<GreenhouseTrial> mGreenhouseTrial;
 	bool							MouseHitTest(int x, int y, HitResult* theHitResult);
 	void							MouseDownWithPlant(int x, int y, int theClickCount);
 	void							MouseDownWithTool(int x, int y, int theClickCount, CursorType theCursorType);

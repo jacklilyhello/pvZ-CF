@@ -10,6 +10,8 @@
 #   build-wasm/pvz-portable.html  — the main page
 #   build-wasm/pvz-portable.js    — Emscripten glue
 #   build-wasm/pvz-portable.wasm  — WebAssembly binary
+#   build-wasm/jszip.min.js       — same-origin ZIP support
+#   build-wasm/JSZip-LICENSE.markdown
 #
 # To serve locally:
 #   python3 -m http.server 8080 --directory build-wasm
@@ -31,6 +33,33 @@ NPROC="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 OPENMPT_PREFIX="${BUILD_DIR}/openmpt-prefix"
 MIXER_SRC="${BUILD_DIR}/SDL_mixer-src"
 SYSROOT="$(em-config EMSCRIPTEN_ROOT)/cache/sysroot"
+
+fetch_jszip_file() {
+    local source_name="$1" destination="$2" expected_sha="$3"
+    local digest temporary
+    local -a sha256=(shasum -a 256)
+    if command -v sha256sum &>/dev/null; then
+        sha256=(sha256sum)
+    fi
+    if [[ -f "$destination" ]]; then
+        digest="$( "${sha256[@]}" "$destination" )"
+        [[ "${digest%% *}" != "$expected_sha" ]] || return 0
+    fi
+
+    temporary="$(mktemp "$BUILD_DIR/jszip.XXXXXX")"
+    if ! curl --fail --silent --show-error --location --retry 3 \
+        "https://cdn.jsdelivr.net/npm/jszip@3.10.2/$source_name" --output "$temporary"; then
+        rm -f "$temporary"
+        return 1
+    fi
+    digest="$( "${sha256[@]}" "$temporary" )"
+    if [[ "${digest%% *}" != "$expected_sha" ]]; then
+        rm -f "$temporary"
+        printf 'JSZip checksum mismatch: %s\n' "$source_name" >&2
+        return 1
+    fi
+    mv "$temporary" "$destination"
+}
 
 if [[ "${1:-}" != "--deps" && ! -d "${MIXER_SRC}" ]]; then
     echo "SDL3_mixer sources are missing. Run ./wasm/build-wasm.sh --deps first." >&2
@@ -95,11 +124,18 @@ emcmake cmake -S "${PROJECT_DIR}" -B "${BUILD_DIR}" -G Ninja \
 
 cmake --build "${BUILD_DIR}" -j"${NPROC}"
 
+fetch_jszip_file 'dist/jszip.min.js' "$BUILD_DIR/jszip.min.js" \
+    '7f839b2d4688b845c105ebf5d2f9803075f91ea0fe72bdaac176c3a04dd3d2c1'
+fetch_jszip_file 'LICENSE.markdown' "$BUILD_DIR/JSZip-LICENSE.markdown" \
+    '566c953c6090b1218ca6217dd7359d45dde46581968586dc607d59a78af6a9c4'
+
 echo ""
 echo "Build complete! Output files:"
 echo "  ${BUILD_DIR}/pvz-portable.html"
 echo "  ${BUILD_DIR}/pvz-portable.js"
 echo "  ${BUILD_DIR}/pvz-portable.wasm"
+echo "  ${BUILD_DIR}/jszip.min.js"
+echo "  ${BUILD_DIR}/JSZip-LICENSE.markdown"
 echo ""
 echo "To test locally:"
 echo "  python3 -m http.server 8080 --directory ${BUILD_DIR}"

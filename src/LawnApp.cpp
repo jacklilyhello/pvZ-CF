@@ -27,7 +27,6 @@
 #include "Resources.h"
 #include "Lawn/LawnCommon.h"
 #include "Lawn/Board.h"
-#include "Lawn/GreenhouseTrial.h"
 #include "Lawn/Plant.h"
 #include "Lawn/Zombie.h"
 #include "Lawn/Cutscene.h"
@@ -243,7 +242,7 @@ void LawnApp::Shutdown()
 void LawnApp::ShutdownHook()
 {
 	// Save mid-level game while the music is still alive, before Shutdown() stops it.
-	if (mBoard && !mIsGreenhouseTrial)
+	if (mBoard)
 	{
 		mBoardResult = BoardResult::BOARDRESULT_QUIT_APP;
 		mBoard->TryToSaveGame();
@@ -313,9 +312,6 @@ void LawnApp::LostFocus()
 
 void LawnApp::WriteToRegistry()
 {
-	if (mIsGreenhouseTrial)
-		return;
-
 	if (mPlayerInfo)
 	{
 		RegistryWriteString("CurUser", mPlayerInfo->mName);
@@ -327,8 +323,7 @@ void LawnApp::WriteToRegistry()
 
 void LawnApp::ReadFromRegistry()
 {
-	if (!mIsGreenhouseTrial)
-		SexyApp::ReadFromRegistry();
+	SexyApp::ReadFromRegistry();
 }
 
 bool LawnApp::WriteCurrentUserConfig()
@@ -1169,23 +1164,6 @@ void LawnApp::Init()
 	if (mShutdown) // MakeWindow() failed
 		return;
 
-	if (mIsGreenhouseTrial)
-	{
-		auto trial = std::make_unique<GreenhouseTrial>();
-		if (!trial->Load(*this))
-		{
-			mLoadingFailed = true;
-			return;
-		}
-		mEffectSystem = std::make_unique<EffectSystem>();
-		mEffectSystem->EffectSystemInitialize();
-		MakeNewBoard();
-		mBoard->mGreenhouseTrial = std::move(trial);
-		mGameScene = GameScenes::SCENE_PLAYING;
-		mBoard->mGreenhouseTrial->Reset(*mBoard);
-		return;
-	}
-
 	if (mRecordingDemoBuffer || mPlayingDemoBuffer)
 		mAppRandSeed = mRandSeed; // demo sessions derive the app-level seed from the recorded one
 
@@ -1300,11 +1278,7 @@ bool LawnApp::DebugKeyDown(int theKey)
 
 void LawnApp::HandleCmdLineParam(std::string_view theParamName, std::string_view theParamValue)
 {
-	if (theParamName == "--trial")
-	{
-		mIsGreenhouseTrial = true;
-	}
-	else if (theParamName == "-cheat")
+	if (theParamName == "-cheat")
 	{
 #ifdef PVZ_DEBUG
 		mCheatKeys = true;
@@ -1576,14 +1550,6 @@ void LawnApp::UpdatePlayTimeStats()
 
 void LawnApp::UpdateFrames()
 {
-	if (mIsGreenhouseTrial)
-	{
-		++mAppCounter;
-		mBoard->ProcessDeleteQueue();
-		SexyApp::UpdateFrames();
-		return;
-	}
-
 	if ((!mActive || mMinimized) && mBoard)
 	{
 		mBoard->ResetFPSStats();
@@ -1985,13 +1951,6 @@ void LawnApp::CenterDialog(Dialog* theDialog, int theWidth, int theHeight)
 
 void LawnApp::PlayFoley(FoleyType theFoleyType)
 {
-	if (mIsGreenhouseTrial)
-	{
-		if (mBoard && mBoard->mGreenhouseTrial)
-			mBoard->mGreenhouseTrial->PlayFoley(*this, theFoleyType);
-		return;
-	}
-
 	if (!mMuteSoundsForCutscene)
 	{
 		mSoundSystem->PlayFoley(theFoleyType);
@@ -2000,9 +1959,6 @@ void LawnApp::PlayFoley(FoleyType theFoleyType)
 
 void LawnApp::PlayFoleyPitch(FoleyType theFoleyType, float thePitch)
 {
-	if (mIsGreenhouseTrial)
-		return;
-
 	if (!mMuteSoundsForCutscene)
 	{
 		mSoundSystem->PlayFoleyPitch(theFoleyType, thePitch);
