@@ -1,0 +1,113 @@
+name: Build WASM
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-wasm:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      EMSCRIPTEN_VERSION: '7.0.0'
+      SDL3_VERSION: '3.4.2'
+      SDL_MIXER_TAG: release-3.2.4
+      SDL_MIXER_COMMIT: 72a81869b45e249e8e67102db4e98dd2441f05a1
+      SDL_MIXER_URL: https://github.com/libsdl-org/SDL_mixer.git
+      OPENMPT_TAG: libopenmpt-0.8.10
+      OPENMPT_COMMIT: dc4ddcf682763d55c33dcf6c874a3153dea7b304
+      OPENMPT_URL: https://github.com/OpenMPT/openmpt.git
+    steps:
+      - name: Check out the PR head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Set up Emscripten
+        uses: emscripten-core/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
+        with:
+          version: ${{ env.EMSCRIPTEN_VERSION }}
+
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y ninja-build
+
+      - name: Build with pinned dependency sources
+        shell: bash
+        run: |
+          test "$(emcc -dumpversion)" = "$EMSCRIPTEN_VERSION"
+          emcc --version
+          printf 'Source commit: %s\n' "$(git rev-parse HEAD)"
+
+          fetch_pinned_tag() {
+            local mirror="$1" url="$2" tag="$3" expected_commit="$4" actual_commit
+            local tag_ref="refs/tags/$tag"
+            git init --bare --quiet "$mirror"
+            git -C "$mirror" fetch --depth=1 --no-tags "$url" "$tag_ref:$tag_ref"
+            actual_commit="$(git -C "$mirror" rev-parse "$tag_ref^{commit}")"
+            printf '%s source: %s\n' "$tag" "$actual_commit"
+            test "$actual_commit" = "$expected_commit"
+          }
+
+          openmpt_mirror="$RUNNER_TEMP/pvz-openmpt.git"
+          mixer_mirror="$RUNNER_TEMP/pvz-sdl-mixer.git"
+          fetch_pinned_tag "$openmpt_mirror" "$OPENMPT_URL" "$OPENMPT_TAG" "$OPENMPT_COMMIT"
+          fetch_pinned_tag "$mixer_mirror" "$SDL_MIXER_URL" "$SDL_MIXER_TAG" "$SDL_MIXER_COMMIT"
+
+          # Expose only the pinned tags to the build script's ls-remote and clone.
+          GIT_CONFIG_COUNT=2 \
+          GIT_CONFIG_KEY_0="url.file://$openmpt_mirror.insteadOf" \
+          GIT_CONFIG_VALUE_0="$OPENMPT_URL" \
+          GIT_CONFIG_KEY_1="url.file://$mixer_mirror.insteadOf" \
+          GIT_CONFIG_VALUE_1="$SDL_MIXER_URL" \
+            bash wasm/build-wasm.sh --deps
+
+          built_openmpt="$(git -C build-wasm/libopenmpt-src rev-parse HEAD)"
+          built_mixer="$(git -C build-wasm/SDL_mixer-src rev-parse HEAD)"
+          sdl3_pkgconfig="$(em-config EMSCRIPTEN_ROOT)/cache/sysroot/lib/pkgconfig/sdl3.pc"
+          built_sdl3="$(awk '$1 == "Version:" {print $2}' "$sdl3_pkgconfig")"
+          printf 'Built libopenmpt: %s (%s)\n' "$OPENMPT_TAG" "$built_openmpt"
+          printf 'Built SDL3_mixer: %s (%s)\n' "$SDL_MIXER_TAG" "$built_mixer"
+          printf 'Built SDL3: %s (Emscripten port)\n' "$built_sdl3"
+          test "$built_openmpt" = "$OPENMPT_COMMIT"
+          test "$built_mixer" = "$SDL_MIXER_COMMIT"
+          test "$built_sdl3" = "$SDL3_VERSION"
+
+      - name: Validate and record release files
+        shell: bash
+        working-directory: build-wasm
+        run: |
+          files=(pvz-portable.html pvz-portable.js pvz-portable.wasm)
+          for file in "${files[@]}"; do
+            test -s "$file"
+          done
+          "${EMSDK_NODE:-node}" -e '
+            const { readFileSync } = require("node:fs");
+            new WebAssembly.Module(readFileSync(process.argv[1]));
+            console.log("Validated WebAssembly module: " + process.argv[1]);
+          ' pvz-portable.wasm
+
+          {
+            printf '### WASM build outputs\n\nSource commit: %s\n\n' "$(git rev-parse HEAD)"
+            printf '| File | Bytes | SHA-256 |\n| --- | ---: | --- |\n'
+            for file in "${files[@]}"; do
+              bytes="$(stat -c '%s' "$file")"
+              digest="$(sha256sum "$file")"
+              printf '| %s | %s | %s |\n' "$file" "$bytes" "${digest%% *}"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload web build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pvz-portable-wasm
+          if-no-files-found: error
+          path: |
+            build-wasm/pvz-portable.html
+            build-wasm/pvz-portable.js
+            build-wasm/pvz-portable.wasm
