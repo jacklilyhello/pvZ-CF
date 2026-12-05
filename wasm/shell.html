@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PvZ Portable — Web</title>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3/dist/jszip.min.js"></script>
+<script src="jszip.min.js"></script>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
@@ -106,16 +106,21 @@ body.game-mode {
 #file-list div.missing { color: #e74c3c; }
 #loading-drop-zone { display: none; margin-top: 0.6em; color: #4ecca3; font-size: 0.9em; }
 #loading-drop-zone.has-error { display: block; color: #e74c3c; }
-#upload-save-actions {
+#resource-memory-actions, #upload-save-actions {
     display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6em;
     margin-top: 0.75em;
 }
-#upload-save-actions button {
+#resource-memory-actions label { align-self: center; }
+#upload-screen #resource-memory-status { font-size: 0.9em; }
+#resource-memory-status:empty { margin: 0; }
+#forget-resources, #upload-save-actions button {
     background: #2b2b40; color: #4ecca3; border: 1px solid #4ecca3;
     border-radius: 8px; padding: 0.6em 1em; cursor: pointer;
 }
-#upload-save-actions button:hover { background: rgba(78,204,163,0.12); }
-#upload-save-actions button:disabled { opacity: 0.4; cursor: default; }
+#forget-resources:hover, #upload-save-actions button:hover { background: rgba(78,204,163,0.12); }
+#forget-resources:disabled, #upload-save-actions button:disabled, .resource-action:disabled {
+    opacity: 0.4; cursor: default;
+}
 #canvas-container { display: none; width: 100vw; height: 100vh; position: fixed; inset: 0;
     justify-content: center; align-items: center; background: #000; overflow: hidden; }
 #canvas-container:fullscreen {
@@ -192,6 +197,11 @@ canvas#canvas {
         <input type="file" id="file-input" multiple webkitdirectory>
         <input type="file" id="resource-zip-input" accept=".zip,application/zip,application/x-zip-compressed" style="display:none">
     </div>
+    <div id="resource-memory-actions">
+        <label><input id="remember-resources" type="checkbox"> Remember GOTY resources in this browser</label>
+        <button id="forget-resources" type="button" hidden>Forget saved resources</button>
+    </div>
+    <p id="resource-memory-status" role="status"></p>
     <div id="upload-save-actions">
         <button id="upload-save-import-btn" title="Import saves from ZIP before starting">Import Save ZIP</button>
         <button id="upload-save-import-dir-btn" title="Import saves from a folder before starting">Import Save Folder</button>
@@ -200,7 +210,7 @@ canvas#canvas {
     <input type="file" id="upload-save-import-input" accept=".zip" style="display:none">
     <input type="file" id="upload-save-import-dir-input" multiple webkitdirectory style="display:none">
 
-    <p class="note">Your files stay in your browser and are never uploaded to any server.<br>Resources can be loaded from a ZIP package or a resource folder. Saves are stored locally in your browser via IndexedDB and can be imported from ZIP or folder.</p>
+    <p class="note">Your files stay in your browser. Remembering resources does not affect your saved games.</p>
     <p class="note">Starting the game indicates that you have read the notices above and acknowledge the no-warranty terms of the LGPL v3.0-or-later license for this code.</p>
     <p class="note">Copyright (C) 2026 Zhou Qiankang &lt;<a href="mailto:wszqkzqk@qq.com" style="color:#4ecca3;text-decoration:underline;">wszqkzqk@qq.com</a>&gt;</p>
 </div>
@@ -241,9 +251,10 @@ Module.canvas.addEventListener('contextmenu', function(e) {
 <script>
 'use strict';
 
-const collectedFiles = new Map();
-let hasPak = false;
-let hasProperties = false;
+let collectedFiles = new Map();
+let resourceControlsBusy = false;
+let hasRememberedResources = false;
+let usingRememberedResources = false;
 let savesMounted = false;
 let gameStarted = false;
 let saveSyncIntervalId = null;
@@ -254,6 +265,9 @@ let saveFsReadyPromise = null;
 
 const SAVE_SYNC_INTERVAL_MS = 5000;
 const SAVE_CLOSE_WARNING_MS = 7000;
+const RESOURCE_DB_NAME = 'pvz-portable-resources';
+const RESOURCE_STORE_NAME = 'packs';
+const REMEMBERED_RESOURCE_KEY = 'remembered';
 
 const dropZone    = document.getElementById('drop-zone');
 const fileInput   = document.getElementById('file-input');
@@ -268,6 +282,9 @@ const uploadSaveClearBtn = document.getElementById('upload-save-clear-btn');
 const uploadSaveImportInput = document.getElementById('upload-save-import-input');
 const uploadSaveImportDirInput = document.getElementById('upload-save-import-dir-input');
 const reselectLink = document.getElementById('reselect-link');
+const rememberResources = document.getElementById('remember-resources');
+const forgetResources = document.getElementById('forget-resources');
+const resourceMemoryStatus = document.getElementById('resource-memory-status');
 
 let runtimeReloadScheduled = false;
 
@@ -283,31 +300,35 @@ dropZone.addEventListener('drop', async e => {
         const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
         if (entry) entries.push(entry);
     }
-    for (const entry of entries) {
-        if (entry.isFile && entry.name && entry.name.toLowerCase().endsWith('.zip')) {
-            const file = await new Promise(r => entry.file(r));
-            await importResourceZip(file, browseZipBtn);
-            continue;
+    if (!entries.length) return;
+    await selectResources(async files => {
+        for (const entry of entries) {
+            if (entry.isFile && entry.name && entry.name.toLowerCase().endsWith('.zip')) {
+                const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+                await importResourceZip(file, files);
+            } else {
+                await traverseEntry(entry, '', files);
+            }
         }
-        await traverseEntry(entry, '');
-    }
-    refreshUI();
+    });
 });
 browseFolderBtn.addEventListener('click', () => fileInput.click());
-fileInput.addEventListener('change', () => { handleFileList(fileInput.files); refreshUI(); });
+fileInput.addEventListener('change', () => {
+    const selected = Array.from(fileInput.files);
+    fileInput.value = '';
+    if (selected.length) void selectResources(files => handleFileList(selected, files));
+});
 browseZipBtn.addEventListener('click', () => resourceZipInput.click());
-resourceZipInput.addEventListener('change', async () => {
+resourceZipInput.addEventListener('change', () => {
     const file = resourceZipInput.files && resourceZipInput.files[0];
-    if (!file) return;
-    await importResourceZip(file, browseZipBtn);
     resourceZipInput.value = '';
-    refreshUI();
+    if (file) void selectResources(files => importResourceZip(file, files));
 });
 
 function normalizeResourcePath(path) {
     const cleanPath = path.replace(/\\/g, '/').replace(/^\/+/, '');
     const parts = cleanPath.split('/').filter(Boolean);
-    if (parts.length === 0) return '';
+    if (parts.length === 0 || parts.some(part => part === '.' || part === '..' || part.includes('\0'))) return '';
     if (parts[0] === 'main.pak' || parts[0] === 'properties') return parts.join('/');
     if (parts.length > 1) return parts.slice(1).join('/');
     return parts[0];
@@ -324,64 +345,229 @@ function normalizeSaveImportPath(path) {
     return parts[0];
 }
 
-async function traverseEntry(entry, basePath) {
+async function traverseEntry(entry, basePath, files) {
     if (entry.isFile) {
-        const file = await new Promise(r => entry.file(r));
+        const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
         const rawPath = basePath ? basePath + '/' + entry.name : entry.name;
         const path = normalizeResourcePath(rawPath);
         if (!path) return;
-        collectedFiles.set(path, file);
+        files.set(path, file);
     } else if (entry.isDirectory) {
         const dirPath = basePath ? basePath + '/' + entry.name : entry.name;
         const reader = entry.createReader();
         let batch;
         do {
             batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
-            for (const child of batch) await traverseEntry(child, dirPath);
+            for (const child of batch) await traverseEntry(child, dirPath, files);
         } while (batch.length > 0);
     }
 }
 
-function handleFileList(files) {
-    for (const f of files) {
+function handleFileList(selected, files) {
+    for (const f of selected) {
         const path = normalizeResourcePath(f.webkitRelativePath || f.name);
         if (!path) continue;
-        collectedFiles.set(path, f);
+        files.set(path, f);
     }
 }
 
-async function importResourceZip(file, btn) {
-    btn.disabled = true;
-    const oldHTML = btn.innerHTML;
-    btn.textContent = '⏳ Importing ZIP…';
+async function importResourceZip(file, files) {
+    const zip = await JSZip.loadAsync(file);
+    for (const [name, entry] of Object.entries(zip.files)) {
+        if (entry.dir) continue;
+        const path = normalizeResourcePath(name);
+        if (path) files.set(path, await entry.async('blob'));
+    }
+}
+
+function hasProperties(files) {
+    return Array.from(files.keys()).some(path => path.startsWith('properties/'));
+}
+
+function hasRequiredResources(files) {
+    return files.has('main.pak') && hasProperties(files);
+}
+
+function resourceActionsLocked() {
+    return resourceControlsBusy || dropZone.classList.contains('loading');
+}
+
+async function withResourceControlsLocked(operation) {
+    if (resourceActionsLocked()) return;
+    resourceControlsBusy = true;
+    refreshUI();
     try {
-        const zip = await JSZip.loadAsync(file);
-        const entries = Object.keys(zip.files).filter(name => !zip.files[name].dir);
-
-        for (const name of entries) {
-            const destPath = normalizeResourcePath(name);
-            if (!destPath) continue;
-            const data = await zip.files[name].async('uint8array');
-            collectedFiles.set(destPath, new File([data], destPath.split('/').pop()));
-        }
-    } catch (e) {
-        console.error('Resource ZIP import failed:', e);
-        alert('Resource ZIP import failed: ' + e.message);
+        await operation();
     } finally {
-        btn.disabled = false;
-        btn.innerHTML = oldHTML;
+        resourceControlsBusy = false;
+        refreshUI();
     }
 }
+
+function selectResources(readFiles) {
+    return withResourceControlsLocked(async () => {
+        const replacing = hasRequiredResources(collectedFiles);
+        const files = replacing ? new Map() : new Map(collectedFiles);
+        resourceMemoryStatus.textContent = 'Reading selected game resources…';
+        try {
+            await readFiles(files);
+            if (files.size === 0) {
+                resourceMemoryStatus.textContent = 'No resources were found in the selection.';
+                return;
+            }
+            collectedFiles = files;
+            usingRememberedResources = false;
+            if (replacing) rememberResources.checked = false;
+            resourceMemoryStatus.textContent = hasRememberedResources ? 'A resource set is saved in this browser.' : '';
+            await rememberSelectedResources();
+        } catch (error) {
+            console.error('Resource import failed:', error);
+            resourceMemoryStatus.textContent = 'Resource import failed. ' + (error.message || error);
+        }
+    });
+}
+
+function transactResourceMemory(mode, operation) {
+    return new Promise((resolve, reject) => {
+        const open = indexedDB.open(RESOURCE_DB_NAME, 1);
+        let blocked = false;
+        open.onupgradeneeded = () => open.result.createObjectStore(RESOURCE_STORE_NAME);
+        open.onerror = () => reject(open.error);
+        open.onblocked = () => {
+            blocked = true;
+            reject(new Error('Resource storage is busy in another tab.'));
+        };
+        open.onsuccess = () => {
+            const db = open.result;
+            if (blocked) {
+                db.close();
+                return;
+            }
+            try {
+                const tx = db.transaction(RESOURCE_STORE_NAME, mode);
+                const request = operation(tx.objectStore(RESOURCE_STORE_NAME));
+                tx.oncomplete = () => {
+                    db.close();
+                    resolve(request.result);
+                };
+                tx.onabort = () => {
+                    db.close();
+                    reject(tx.error || new Error('Resource storage transaction was interrupted.'));
+                };
+            } catch (error) {
+                db.close();
+                reject(error);
+            }
+        };
+    });
+}
+
+function isRememberedResourcePath(path) {
+    return typeof path === 'string' && (path === 'main.pak' || path.startsWith('properties/')) &&
+        path === normalizeResourcePath(path);
+}
+
+async function rememberSelectedResources() {
+    if (!rememberResources.checked) return;
+    if (!hasRequiredResources(collectedFiles)) {
+        resourceMemoryStatus.textContent = 'Complete an import to remember the resources.';
+        return;
+    }
+    if (!collectedFiles.get('main.pak').size) {
+        rememberResources.checked = false;
+        resourceMemoryStatus.textContent = 'An empty main.pak cannot be remembered.';
+        return;
+    }
+
+    // Store Blobs at game-relative paths without the original filename metadata.
+    const entries = [];
+    for (const [path, file] of collectedFiles) {
+        if (isRememberedResourcePath(path)) entries.push([path, file.slice(0, file.size, file.type)]);
+    }
+    resourceMemoryStatus.textContent = 'Saving resources to this browser…';
+    try {
+        await transactResourceMemory('readwrite', store => store.put(entries, REMEMBERED_RESOURCE_KEY));
+        hasRememberedResources = true;
+        resourceMemoryStatus.textContent = 'Resources remembered. Next time, choose Start Game.';
+    } catch (error) {
+        console.warn('Could not remember game resources:', error);
+        rememberResources.checked = false;
+        const reason = error.name === 'QuotaExceededError' ? 'Browser storage is full.' : 'Browser storage is unavailable.';
+        resourceMemoryStatus.textContent = reason + ' You can still play with this selection.';
+    }
+}
+
+async function restoreRememberedResources() {
+    let record;
+    try {
+        record = await transactResourceMemory('readonly', store => store.get(REMEMBERED_RESOURCE_KEY));
+    } catch (error) {
+        console.warn('Could not read remembered game resources:', error);
+        resourceMemoryStatus.textContent = 'Browser resource storage is unavailable. You can still import files.';
+        return;
+    }
+    if (record === undefined) return;
+    hasRememberedResources = true;
+    if (!Array.isArray(record) || !record.every(entry => Array.isArray(entry) && entry.length === 2 &&
+        isRememberedResourcePath(entry[0]) && entry[1] instanceof Blob)) {
+        resourceMemoryStatus.textContent = 'Saved resources are incomplete. Import a fresh copy or forget the saved resources.';
+        return;
+    }
+
+    const files = new Map(record);
+    if (files.size !== record.length || !hasRequiredResources(files) || !files.get('main.pak').size) {
+        resourceMemoryStatus.textContent = 'Saved resources are incomplete. Import a fresh copy or forget the saved resources.';
+        return;
+    }
+    collectedFiles = files;
+    usingRememberedResources = true;
+    rememberResources.checked = true;
+    resourceMemoryStatus.textContent = 'Remembered resources are ready. Choose Start Game.';
+}
+
+async function forgetRememberedResources() {
+    rememberResources.checked = false;
+    if (!hasRememberedResources) {
+        resourceMemoryStatus.textContent = '';
+        return;
+    }
+    try {
+        await transactResourceMemory('readwrite', store => store.delete(REMEMBERED_RESOURCE_KEY));
+        hasRememberedResources = false;
+        if (usingRememberedResources) {
+            collectedFiles.clear();
+            usingRememberedResources = false;
+        }
+        resourceMemoryStatus.textContent = 'Remembered resources removed. Your saved games are unaffected.';
+    } catch (error) {
+        console.warn('Could not remove remembered game resources:', error);
+        rememberResources.checked = usingRememberedResources;
+        resourceMemoryStatus.textContent = 'Could not forget the saved resources. Try again.';
+    }
+}
+
+rememberResources.addEventListener('change', () => {
+    void withResourceControlsLocked(rememberResources.checked ? rememberSelectedResources : forgetRememberedResources);
+});
+forgetResources.addEventListener('click', () => {
+    void withResourceControlsLocked(forgetRememberedResources);
+});
 
 function refreshUI() {
-    hasPak = collectedFiles.has('main.pak');
-    hasProperties = false;
-    for (const key of collectedFiles.keys()) {
-        if (key.startsWith('properties/')) { hasProperties = true; break; }
-    }
-
-    const allReady = hasPak && hasProperties;
+    const hasPak = collectedFiles.has('main.pak');
+    const hasProps = hasProperties(collectedFiles);
+    const allReady = hasPak && hasProps && !dropZone.classList.contains('loading');
     const hasAny = collectedFiles.size > 0;
+    const controlsLocked = resourceActionsLocked();
+
+    browseFolderBtn.disabled = controlsLocked;
+    browseZipBtn.disabled = controlsLocked;
+    fileInput.disabled = controlsLocked;
+    resourceZipInput.disabled = controlsLocked;
+    rememberResources.disabled = controlsLocked;
+    forgetResources.disabled = controlsLocked;
+    forgetResources.hidden = !hasRememberedResources;
+    dropZone.setAttribute('aria-busy', String(controlsLocked));
 
     fileListDiv.innerHTML = '';
     if (hasAny) {
@@ -392,12 +578,12 @@ function refreshUI() {
             fileListDiv.appendChild(d);
         };
         show('main.pak', hasPak);
-        show('properties/', hasProperties);
+        show('properties/', hasProps);
     }
     fileListDiv.classList.toggle('has-items', hasAny);
 
     dropZone.classList.toggle('ready', allReady);
-    if (allReady) {
+    if (allReady && !controlsLocked) {
         dropZone.setAttribute('tabindex', '0');
         dropZone.setAttribute('role', 'button');
         dropZone.setAttribute('aria-label', 'Start Game');
@@ -410,7 +596,7 @@ function refreshUI() {
 
 // Click or keyboard activate the drop zone when ready → start game
 function handleDropZoneActivate(e) {
-    if (!dropZone.classList.contains('ready')) return;
+    if (resourceActionsLocked() || !dropZone.classList.contains('ready')) return;
     if (e.target.closest('#drop-zone-reselect') || e.target.closest('#file-list')) return;
     startGame();
 }
@@ -422,7 +608,11 @@ dropZone.addEventListener('keydown', e => {
 // Re-select link reverts to upload mode
 reselectLink.addEventListener('click', e => {
     e.stopPropagation();
+    if (resourceActionsLocked()) return;
     collectedFiles.clear();
+    usingRememberedResources = false;
+    rememberResources.checked = false;
+    resourceMemoryStatus.textContent = hasRememberedResources ? 'A resource set is still saved in this browser.' : '';
     fileInput.value = '';
     resourceZipInput.value = '';
     refreshUI();
@@ -510,6 +700,7 @@ function startSaveAutosync() {
 async function startGame() {
     dropZone.classList.remove('ready');
     dropZone.classList.add('loading');
+    refreshUI();
     dropZone.style.pointerEvents = 'none';
     loadStatus.style.display = 'block';
     loadStatus.classList.remove('has-error');
@@ -570,7 +761,7 @@ async function startGame() {
         document.body.classList.remove('game-mode');
         document.body.classList.add('upload-mode');
         dropZone.classList.remove('loading');
-        dropZone.classList.add('ready');
+        refreshUI();
         dropZone.style.pointerEvents = '';
     }
 }
@@ -797,6 +988,8 @@ window.onGameExit = function() {
 
     window.setTimeout(() => window.location.reload(), 0);
 };
+
+void withResourceControlsLocked(restoreRememberedResources);
 </script>
 </body>
 </html>

@@ -1,0 +1,187 @@
+name: GOTY web
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/goty-web.yml'
+      - 'CMake/**'
+      - 'CMakeLists.txt'
+      - 'src/**'
+      - 'wasm/**'
+  workflow_dispatch:
+    inputs:
+      source_commit:
+        description: Source commit of the tested GOTY web artifact now published on Pages
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    env:
+      EMSCRIPTEN_VERSION: '7.0.0'
+      SDL3_VERSION: '3.4.2'
+      SDL_MIXER_TAG: release-3.2.4
+      SDL_MIXER_COMMIT: 72a81869b45e249e8e67102db4e98dd2441f05a1
+      SDL_MIXER_URL: https://github.com/libsdl-org/SDL_mixer.git
+      OPENMPT_TAG: libopenmpt-0.8.10
+      OPENMPT_COMMIT: dc4ddcf682763d55c33dcf6c874a3153dea7b304
+      OPENMPT_URL: https://github.com/OpenMPT/openmpt.git
+    steps:
+      - name: Check out the PR head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the restored engine against the original baseline
+        shell: bash
+        run: |
+          git diff --exit-code 39a751ff00fcaea857b30f0e126a8c3d3c9071b0 HEAD -- src CMake CMakeLists.txt
+          printf 'Engine source tree: %s\n' "$(git rev-parse HEAD:src)"
+
+      - name: Set up Emscripten
+        uses: emscripten-core/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
+        with:
+          version: ${{ env.EMSCRIPTEN_VERSION }}
+
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y ninja-build
+
+      - name: Build with pinned dependency sources
+        shell: bash
+        run: |
+          test "$(emcc -dumpversion)" = "$EMSCRIPTEN_VERSION"
+          emcc --version
+          printf 'Source commit: %s\n' "$(git rev-parse HEAD)"
+
+          fetch_pinned_tag() {
+            local mirror="$1" url="$2" tag="$3" expected_commit="$4" actual_commit
+            local tag_ref="refs/tags/$tag"
+            git init --bare --quiet "$mirror"
+            git -C "$mirror" fetch --depth=1 --no-tags "$url" "$tag_ref:$tag_ref"
+            actual_commit="$(git -C "$mirror" rev-parse "$tag_ref^{commit}")"
+            printf '%s source: %s\n' "$tag" "$actual_commit"
+            test "$actual_commit" = "$expected_commit"
+          }
+
+          openmpt_mirror="$RUNNER_TEMP/pvz-openmpt.git"
+          mixer_mirror="$RUNNER_TEMP/pvz-sdl-mixer.git"
+          fetch_pinned_tag "$openmpt_mirror" "$OPENMPT_URL" "$OPENMPT_TAG" "$OPENMPT_COMMIT"
+          fetch_pinned_tag "$mixer_mirror" "$SDL_MIXER_URL" "$SDL_MIXER_TAG" "$SDL_MIXER_COMMIT"
+
+          # Keep dependency selection in the project build script, with only the pinned refs available.
+          GIT_CONFIG_COUNT=2 \
+          GIT_CONFIG_KEY_0="url.file://$openmpt_mirror.insteadOf" \
+          GIT_CONFIG_VALUE_0="$OPENMPT_URL" \
+          GIT_CONFIG_KEY_1="url.file://$mixer_mirror.insteadOf" \
+          GIT_CONFIG_VALUE_1="$SDL_MIXER_URL" \
+            bash wasm/build-wasm.sh --deps
+
+          built_openmpt="$(git -C build-wasm/libopenmpt-src rev-parse HEAD)"
+          built_mixer="$(git -C build-wasm/SDL_mixer-src rev-parse HEAD)"
+          sdl3_pkgconfig="$(em-config EMSCRIPTEN_ROOT)/cache/sysroot/lib/pkgconfig/sdl3.pc"
+          built_sdl3="$(awk '$1 == "Version:" {print $2}' "$sdl3_pkgconfig")"
+          printf 'Built libopenmpt: %s (%s)\n' "$OPENMPT_TAG" "$built_openmpt"
+          printf 'Built SDL3_mixer: %s (%s)\n' "$SDL_MIXER_TAG" "$built_mixer"
+          printf 'Built SDL3: %s (Emscripten port)\n' "$built_sdl3"
+          test "$built_openmpt" = "$OPENMPT_COMMIT"
+          test "$built_mixer" = "$SDL_MIXER_COMMIT"
+          test "$built_sdl3" = "$SDL3_VERSION"
+
+      - name: Stage the site without game assets
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp build-wasm/pvz-portable.html dist/index.html
+          cp build-wasm/pvz-portable.js build-wasm/pvz-portable.wasm build-wasm/jszip.min.js build-wasm/JSZip-LICENSE.markdown dist/
+          cp LICENSE COPYING dist/
+          touch dist/.nojekyll
+          printf '{"sourceCommit":"%s"}\n' "$(git rev-parse HEAD)" > dist/build-info.json
+          test -s dist/index.html
+          test -s dist/pvz-portable.js
+          test -s dist/pvz-portable.wasm
+          test -s dist/jszip.min.js
+          "${EMSDK_NODE:-node}" -e '
+            const { readFileSync } = require("node:fs");
+            new WebAssembly.Module(readFileSync(process.argv[1]));
+            console.log("Validated WebAssembly module: " + process.argv[1]);
+          ' dist/pvz-portable.wasm
+          {
+            printf '### Preview build\n\nSource commit: %s\n\n' "$(git rev-parse HEAD)"
+            printf '| File | Bytes | SHA-256 |\n| --- | ---: | --- |\n'
+            for file in dist/index.html dist/pvz-portable.js dist/pvz-portable.wasm dist/jszip.min.js; do
+              bytes="$(stat -c '%s' "$file")"
+              digest="$(sha256sum "$file")"
+              printf '| %s | %s | %s |\n' "$file" "$bytes" "${digest%% *}"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the complete preview site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: goty-web-site
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
+
+  acceptance:
+    needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Check out the browser acceptance script
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Download the exact site built in this run
+        if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: goty-web-site
+          path: ${{ runner.temp }}/preview/pvZ-CF
+
+      - name: Install Chromium for acceptance
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/goty-browser" --no-package-lock --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/goty-browser/node_modules/.bin/playwright" install --with-deps chromium
+
+      - name: Verify import, launch bridge and browser-local consent
+        shell: bash
+        env:
+          PLAYWRIGHT_DIRECTORY: ${{ runner.temp }}/goty-browser
+          GOTY_EVIDENCE_DIRECTORY: ${{ runner.temp }}/evidence
+          GOTY_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || inputs.source_commit }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            export GOTY_TARGET_URL=http://127.0.0.1:8131/pvZ-CF/
+            python3 -m http.server 8131 --bind 127.0.0.1 --directory "$RUNNER_TEMP/preview" \
+              > "$RUNNER_TEMP/preview-http.log" 2>&1 &
+            preview_server="$!"
+            trap 'kill "$preview_server"' EXIT
+            curl --fail --silent --show-error --retry 10 --retry-connrefused "$GOTY_TARGET_URL" > /dev/null
+          else
+            export GOTY_TARGET_URL=https://jacklilyhello.github.io/pvZ-CF/
+          fi
+          node wasm/tests/goty-acceptance.cjs
+
+      - name: Upload the screenshot and browser report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: goty-browser-evidence
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: warn
