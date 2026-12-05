@@ -276,8 +276,7 @@ void GreenhouseTrial::PlayFoley(LawnApp& app, FoleyType type) const
 {
 	switch (type)
 	{
-	case FoleyType::FOLEY_PLANT:
-	case FoleyType::FOLEY_PLANT2: app.PlaySample(mPlantSound); break;
+	case FoleyType::FOLEY_PLANT: app.PlaySample(mPlantSound); break;
 	case FoleyType::FOLEY_THROW: app.PlaySample(mShootSound); break;
 	case FoleyType::FOLEY_SPLAT: app.PlaySample(mHitSound); break;
 	default: break;
