@@ -1,0 +1,14 @@
+{
+  "files": [
+    "resources.xml",
+    "field.png",
+    "tower.png",
+    "salvager.png",
+    "pulse.png",
+    "logo.png",
+    "font.png",
+    "plant.wav",
+    "shoot.wav",
+    "hit.wav"
+  ]
+}
