@@ -25,6 +25,7 @@
 #include <format>
 #include "ZenGarden.h"
 #include "BoardInclude.h"
+#include "GreenhouseTrial.h"
 #include "LawnCommon.h"
 #include "System/Music.h"
 #include "System/SaveGame.h"
@@ -244,6 +245,12 @@ void BoardInitForPlayer()
 
 void Board::DisposeBoard()
 {
+	if (mGreenhouseTrial)
+	{
+		mApp->mEffectSystem->EffectSystemFreeAll();
+		return;
+	}
+
 	if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN)
 		mApp->mZenGarden->LeaveGarden();
 	if (mApp->mGameMode == GameMode::GAMEMODE_TREE_OF_WISDOM)
@@ -524,6 +531,9 @@ int Board::GetNumWavesPerFlag()
 
 bool Board::IsFlagWave(int theWaveNumber)
 {
+	if (mGreenhouseTrial)
+		return false;
+
 	if (mApp->IsFirstTimeAdventureMode() && mLevel == 1)
 		return false;
 
@@ -2026,6 +2036,12 @@ Plant* Board::NewPlant(int theGridX, int theGridY, SeedType theSeedType, SeedTyp
 
 void Board::DoPlantingEffects(int theGridX, int theGridY, Plant* thePlant)
 {
+	if (mGreenhouseTrial)
+	{
+		mApp->PlayFoley(FoleyType::FOLEY_PLANT);
+		return;
+	}
+
 	int aXPos = GridToPixelX(theGridX, theGridY) + 41;
 	int aYPos = GridToPixelY(theGridX, theGridY) + 74;
 	if (thePlant)
@@ -2330,6 +2346,8 @@ Projectile* Board::AddProjectile(int theX, int theY, int theRenderOrder, int the
 {
 	Projectile* aProjectile = mProjectiles.DataArrayAlloc();
 	aProjectile->ProjectileInitialize(theX, theY, theRenderOrder, theRow, theProjectileType);
+	if (mGreenhouseTrial)
+		GreenhouseTrial::Report("fire", mMainCounter, -1, theRow);
 	return aProjectile;
 }
 
@@ -2545,6 +2563,9 @@ bool Board::RowCanHaveZombieType(int theRow, ZombieType theZombieType)
 
 int Board::PickRowForNewZombie(ZombieType theZombieType)
 {
+	if (mGreenhouseTrial)
+		return mGreenhouseTrial->SpawnRow(mCurrentWave);
+
 	// A rake that is attracting a zombie pulls the new zombie into its row
 	GridItem* aRake = GetRake();
 	if (aRake && aRake->mGridItemState == GridItemState::GRIDITEM_STATE_RAKE_ATTRACTING && RowCanHaveZombieType(aRake->mGridY, theZombieType))
@@ -2622,6 +2643,8 @@ Zombie* Board::AddZombieInRow(ZombieType theZombieType, int theRow, int theFromW
 	bool aVariant = !Rand(5);
 	Zombie* aZombie = mZombies.DataArrayAlloc();
 	aZombie->ZombieInitialize(theRow, theZombieType, aVariant, nullptr, theFromWave);
+	if (mGreenhouseTrial)
+		GreenhouseTrial::Report("spawn", mMainCounter, -1, theRow, aZombie->mBodyHealth);
 	if (theZombieType == ZombieType::ZOMBIE_BOBSLED && aZombie->IsOnBoard())
 	{
 		for (int _i = 0; _i < 3; _i++)
@@ -3003,13 +3026,15 @@ void Board::UpdateCursor(const HitResult* theHitResult)
 void Board::MouseMove(int x, int y)
 {
 	Widget::MouseMove(x, y);
-	mChallenge->MouseMove(x, y);
+	if (!mGreenhouseTrial)
+		mChallenge->MouseMove(x, y);
 }
 
 void Board::MouseDrag(int x, int y)
 {
 	Widget::MouseDrag(x, y);
-	mChallenge->MouseMove(x, y);
+	if (!mGreenhouseTrial)
+		mChallenge->MouseMove(x, y);
 }
 
 Zombie* Board::ZombieHitTest(int theMouseX, int theMouseY)
@@ -4362,6 +4387,13 @@ void Board::PickUpTool(GameObjectType theObjectType)
 
 void Board::MouseDown(int x, int y, int theClickCount)
 {
+	if (mGreenhouseTrial)
+	{
+		if (theClickCount > 0)
+			mGreenhouseTrial->Click(*this, x, y);
+		return;
+	}
+
 	UpdateMousePosition();
 	Widget::MouseDown(x, y, theClickCount);
 	mIgnoreMouseUp = !CanInteractWithBoardButtons();
@@ -4581,6 +4613,9 @@ bool Board::CanInteractWithBoardButtons()
 void Board::MouseUp(int x, int y, int theClickCount)
 {
 	Widget::MouseUp(x, y, theClickCount);
+	if (mGreenhouseTrial)
+		return;
+
 	if (mIgnoreMouseUp)
 	{
 		mIgnoreMouseUp = false;
@@ -4950,7 +4985,7 @@ void Board::SpawnZombieWave()
 	mTotalSpawnedWaves++;
 }
 
-void Board::UpdateGameObjects()
+void Board::UpdateActors()
 {
 	for (Plant* aPlant : mPlants)
 	{
@@ -4972,6 +5007,12 @@ void Board::UpdateGameObjects()
 			continue;
 		aProjectile->Update();
 	}
+
+}
+
+void Board::UpdateGameObjects()
+{
+	UpdateActors();
 
 	for (Coin* aCoin : mCoins)
 	{
@@ -5048,6 +5089,12 @@ void Board::PuzzleSaveStreak()
 
 void Board::ZombiesWon(Zombie* theZombie)
 {
+	if (mGreenhouseTrial)
+	{
+		mGreenhouseTrial->Breach(*this);
+		return;
+	}
+
 	if (mApp->mGameScene == GameScenes::SCENE_ZOMBIES_WON)
 		return;
 
@@ -5213,6 +5260,9 @@ void Board::UpdateSunSpawning()
 
 void Board::NextWaveComing()
 {
+	if (mGreenhouseTrial)
+		return;
+
 	if (mCurrentWave + 1 == mNumWaves)
 	{
 		if (!IsSurvivalStageWithRepick() && mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_LAST_STAND && !mApp->IsContinuousChallenge())
@@ -5696,6 +5746,12 @@ void Board::Update()
 
 	Widget::Update();
 	MarkDirty();
+
+	if (mGreenhouseTrial)
+	{
+		mGreenhouseTrial->Update(*this);
+		return;
+	}
 
 	mBoardUpdateCounter++;
 	mCutScene->Update();
@@ -7437,6 +7493,12 @@ void Board::DrawUITop(Graphics* g)
 
 void Board::Draw(Graphics* g)
 {
+	if (mGreenhouseTrial)
+	{
+		mGreenhouseTrial->Draw(*this, *g);
+		return;
+	}
+
 	if (mApp->GetDialog(Dialogs::DIALOG_STORE) || mApp->GetDialog(Dialogs::DIALOG_ALMANAC))
 		return;
 
@@ -7627,6 +7689,12 @@ void Board::DoTypingCheck(KeyCode theKey)
 
 void Board::KeyDown(KeyCode theKey)
 {
+	if (mGreenhouseTrial)
+	{
+		mGreenhouseTrial->KeyDown(*this, theKey);
+		return;
+	}
+
 	DoTypingCheck(theKey);
 
 	if (mApp->mGameScene == GameScenes::SCENE_LEVEL_INTRO &&
@@ -7671,6 +7739,9 @@ static void PvzpCrash()
 
 void Board::KeyChar(char theChar)
 {
+	if (mGreenhouseTrial)
+		return;
+
 	if (!mApp->mDebugKeysEnabled)
 		return;
 
